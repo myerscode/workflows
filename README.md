@@ -68,8 +68,9 @@ only once branch protection's required checks pass **and** the branch has no
 conflicts, so the "no conflicts" rule is enforced by GitHub itself.
 
 Only **one** run proceeds at a time per repo (shared concurrency group,
-`cancel-in-progress: false`): if several Dependabot PRs open at once they are
-processed serially and none are dropped.
+`cancel-in-progress: false`, `queue: max`): if several Dependabot PRs open at
+once they wait in order (up to 100) and none are dropped. Without `queue: max`
+GitHub keeps only one pending run per group and cancels the others.
 
 Grouped (multi-dependency) PRs are handled: Dependabot leaves `update-type`
 empty for a group, so the gate reads `updated-dependencies-json` and judges the
