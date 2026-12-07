@@ -47,6 +47,10 @@ on:
         description: '"auto", "false", or a path to a changelog file.'
         type: string
         default: 'auto'
+      license:
+        description: '"auto", "false", or a path to a licence file.'
+        type: string
+        default: 'auto'
       palette:
         type: string
         default: ''
@@ -105,6 +109,7 @@ jobs:
           favicon: ${{ inputs.favicon }}
           logo: ${{ inputs.logo }}
           changelog: ${{ inputs.changelog }}
+          license: ${{ inputs.license }}
           palette: ${{ inputs.palette }}
           sidebar: ${{ inputs.sidebar }}
           social: ${{ inputs.social }}
