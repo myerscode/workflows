@@ -68,11 +68,13 @@ on:
         default: true
 
 # Single-instance guarantee: all Dependabot auto-merge runs for a given repo
-# share one concurrency group and queue rather than cancel, so simultaneously
-# opened Dependabot PRs are processed one at a time and none are dropped.
+# share one concurrency group, so simultaneously opened Dependabot PRs are
+# processed one at a time. `queue: max` lets up to 100 runs wait; the default
+# (`single`) keeps only one pending run and cancels the rest, dropping PRs.
 concurrency:
   group: dependabot-auto-merge-${{ github.repository }}
   cancel-in-progress: false
+  queue: max
 
 permissions:
   contents: write

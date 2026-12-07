@@ -1,0 +1,15 @@
+# Loads the reusable workflows on every PR so a syntax or schema error shows up
+# here as a startup failure instead of breaking every consumer after `v1` moves.
+# The called jobs are skipped (their `if` only matches Dependabot PRs).
+name: Validate
+
+on:
+  pull_request:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  dependabot-auto-merge:
+    uses: ./.github/workflows/dependabot-auto-merge.yml
