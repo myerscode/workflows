@@ -76,11 +76,12 @@ empty for a group, so the gate reads `updated-dependencies-json` and judges the
 PR by the **highest** bump in the group (e.g. a group containing a major bump
 is blocked under `highest-auto-merge: minor`). An unparsable group fails closed.
 
-The caller **must** trigger on `pull_request_target` — see
+The caller triggers on `pull_request` and grants `contents: write` and
+`pull-requests: write` — see
 [`examples/consumer-dependabot-auto-merge.yml`](examples/consumer-dependabot-auto-merge.yml).
-Dependabot's `pull_request` token is read-only and has no secret access, so it
-cannot merge; `pull_request_target` runs in the base repo with a writable
-token. This workflow never checks out or runs PR code, so that is safe.
+That is GitHub's documented pattern for Dependabot auto-merge, and the workflow
+only needs `GITHUB_TOKEN`. Do not use `pull_request_target`: GitHub blocks it by
+default in public repos since 2026-12-02, so runs end in `startup_failure`.
 
 Repo prerequisites:
 - Settings → General → **Allow auto-merge** enabled.

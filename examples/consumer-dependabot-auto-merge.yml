@@ -3,10 +3,10 @@
 # Copy this into a repo as `.github/workflows/dependabot-auto-merge.yml`.
 #
 # IMPORTANT:
-#   * Trigger on `pull_request_target` (NOT `pull_request`). Dependabot runs
-#     pull_request with a read-only token and no secrets, so it cannot merge.
-#     pull_request_target runs in the base repo with a writable token.
-#     This workflow never checks out or executes PR code, so that is safe here.
+#   * Trigger on `pull_request` with the write permissions below (GitHub's
+#     documented Dependabot auto-merge pattern). Do not use
+#     `pull_request_target`: GitHub blocks it by default in public repos since
+#     2026-12-02, so runs end in startup_failure.
 #   * Enable Settings > General > "Allow auto-merge" in the repo.
 #   * Add branch protection with required status checks on the default branch,
 #     or --auto will merge immediately with nothing to wait on.
@@ -14,7 +14,7 @@
 name: Dependabot auto-merge
 
 on:
-  pull_request_target:
+  pull_request:
 
 permissions:
   contents: write
