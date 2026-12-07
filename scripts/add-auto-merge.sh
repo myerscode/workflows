@@ -32,7 +32,7 @@ cat > .github/workflows/dependabot-auto-merge.yml <<YAML
 name: Dependabot auto-merge
 
 on:
-  pull_request_target:
+  pull_request:
 
 permissions:
   contents: write

@@ -7,13 +7,14 @@ name: Dependabot Auto-merge (reusable)
 # checks are green AND the PR has no merge conflicts, so "merge only if there
 # are no conflicts" is enforced by GitHub itself at merge time.
 #
-# Call it from a consumer repo. The caller MUST trigger on pull_request_target
-# so the run has a writable token (Dependabot's own pull_request token is
-# read-only and sees no secrets):
+# Call it from a consumer repo. The caller triggers on pull_request and grants
+# the write permissions below, GitHub's documented pattern for Dependabot
+# auto-merge. Do not use pull_request_target: GitHub blocks it by default in
+# public repos since 2026-12-02, so runs end in startup_failure.
 #
 #   name: Dependabot auto-merge
 #   on:
-#     pull_request_target:
+#     pull_request:
 #   permissions:
 #     contents: write
 #     pull-requests: write
