@@ -14,6 +14,7 @@ Write CI once here, call it everywhere. Each workflow is a [reusable workflow](h
 | Security Audit | `.github/workflows/php-security-audit.yml` | `composer audit` |
 | Code Coverage | `.github/workflows/php-coverage.yml` | PHPUnit coverage + Codecov upload |
 | PHP Release | `.github/workflows/php-release.yml` | Tag, changelog, GitHub release + CHANGELOG commit (CalVer or SemVer) |
+| Go Release | `.github/workflows/go-release.yml` | Tag the next SemVer version and release it with GoReleaser (+ provenance on public repos) |
 | PHP Changelog | `.github/workflows/php-changelog.yml` | Regenerate + commit CHANGELOG.md for a version on demand |
 | Composer Normalize | `.github/workflows/composer-normalize.yml` | `composer normalize` all composer.json (check or fix+commit) |
 | Compile Assets | `.github/workflows/compile-assets.yml` | npm build + commit compiled assets (for the sites) |
@@ -150,6 +151,24 @@ to run. It never commits or pushes to a protected branch for you.
 | `coverage-command` | `vendor/bin/phpunit --testdox --coverage-clover ./coverage.xml` |
 | `coverage-file` | `./coverage.xml` |
 | `CODECOV_TOKEN` (secret) | **required** |
+
+### `go-release.yml`
+
+Copy [`examples/consumer-go-release.yml`](examples/consumer-go-release.yml) to `.github/workflows/release.yml` and keep a `.goreleaser.yaml` in the repo. Run it from **Actions → Release → Run workflow**.
+
+| Input / Secret | Default | Notes |
+|----------------|---------|-------|
+| `version` | `''` | Exact version (`1.2.3` or `v1.2.3`). Empty: bump the latest `vX.Y.Z` tag, or release the pushed tag |
+| `bump` | `patch` | `patch`, `minor` or `major` when no version is given. The first release is `v0.1.0` |
+| `prerelease` | `false` | Release `vX.Y.Z-rc.N` with the next free N |
+| `default-branch` | `main` | Branch to tag |
+| `go-version-file` | `go.mod` | |
+| `goreleaser-version` | `~> v2` | |
+| `goreleaser-args` | `release --clean` | |
+| `attest` | `true` | Provenance for `dist/checksums.txt`; always skipped on private repos |
+| `PAT` (secret) | optional | Lets the tag and release trigger other workflows, e.g. a `release: published` follow-up |
+
+It refuses a tag that already exists, since tags and releases are protected and immutable. GoReleaser uploads every asset to a draft before publishing, so it works with immutable releases.
 
 ## Versioning
 

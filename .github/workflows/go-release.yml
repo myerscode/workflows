@@ -1,0 +1,193 @@
+name: Go Release (reusable)
+
+# Reusable release workflow for myerscode Go projects built with GoReleaser:
+# works out the next version, tags the default branch, runs GoReleaser against
+# the tag (binaries, archives, checksums and the GitHub release) and, on public
+# repos, attests the build provenance of the checksums file.
+#
+# Each repo keeps its own .goreleaser.yaml, so binaries, archive names and
+# release notes stay per project; this workflow only owns the steps every
+# project repeats. Anything a repo does after a release (README version bumps,
+# CHANGELOG pull requests) stays in that repo, typically on `release: published`.
+#
+# Tags are SemVer with a leading v (v1.2.3), as Go modules expect.
+#
+# The CALLER owns the triggers and passes them through. Example consumer in
+# examples/consumer-go-release.yml.
+#
+#   permissions:
+#     contents: write
+#     id-token: write
+#     attestations: write
+#
+#   jobs:
+#     release:
+#       uses: myerscode/workflows/.github/workflows/go-release.yml@v1
+#       with:
+#         bump: ${{ inputs.bump }}
+#       secrets:
+#         # Optional. A PAT makes the tag and release fire other workflows
+#         # (events made with GITHUB_TOKEN do not).
+#         PAT: ${{ secrets.PAT }}
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: 'Exact version to release (1.2.3 or v1.2.3). Empty: bump the latest tag, or use the pushed tag.'
+        type: string
+        default: ''
+      bump:
+        description: 'With no version: patch, minor or major.'
+        type: string
+        default: 'patch'
+      prerelease:
+        description: 'Release as vX.Y.Z-rc.N, the next free N.'
+        type: boolean
+        default: false
+      default-branch:
+        description: 'Branch to tag.'
+        type: string
+        default: 'main'
+      go-version-file:
+        description: 'File setup-go reads the Go version from.'
+        type: string
+        default: 'go.mod'
+      goreleaser-version:
+        description: 'GoReleaser version constraint.'
+        type: string
+        default: '~> v2'
+      goreleaser-args:
+        description: 'Arguments passed to GoReleaser.'
+        type: string
+        default: 'release --clean'
+      attest:
+        description: 'Attest build provenance of dist/checksums.txt. Always skipped on private repos, where GitHub does not offer attestations.'
+        type: boolean
+        default: true
+    secrets:
+      PAT:
+        description: 'Optional PAT so the tag and release trigger downstream workflows.'
+        required: false
+    outputs:
+      tag:
+        description: 'The tag that was released, e.g. v1.2.3.'
+        value: ${{ jobs.tag.outputs.tag }}
+
+concurrency:
+  group: go-release-${{ github.repository }}
+  cancel-in-progress: false
+
+# contents: write to push the tag and create the release; id-token and
+# attestations: write for the provenance attestation. The caller must grant all
+# three.
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_type == 'tag' && github.ref || inputs.default-branch }}
+          fetch-depth: 0
+          token: ${{ secrets.PAT || github.token }}
+          persist-credentials: true
+
+      - name: Work out the version
+        id: version
+        env:
+          IN_VERSION: ${{ inputs.version }}
+          BUMP: ${{ inputs.bump }}
+          PRERELEASE: ${{ inputs.prerelease }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          semver='^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$'
+          if [ "$REF_TYPE" = "tag" ]; then
+            # Triggered by pushing the tag: release it as it is.
+            TAG="$REF_NAME"
+            echo "push=false" >> "$GITHUB_OUTPUT"
+          elif [ -n "$IN_VERSION" ]; then
+            TAG="v${IN_VERSION#v}"
+            echo "push=true" >> "$GITHUB_OUTPUT"
+          else
+            LATEST=$(git tag --list 'v*' --sort=-version:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -1)
+            if [ -z "$LATEST" ]; then
+              CORE="0.1.0"
+            else
+              IFS=. read -r MAJOR MINOR PATCH <<< "${LATEST#v}"
+              case "$BUMP" in
+                major) CORE="$((MAJOR + 1)).0.0" ;;
+                minor) CORE="$MAJOR.$((MINOR + 1)).0" ;;
+                patch) CORE="$MAJOR.$MINOR.$((PATCH + 1))" ;;
+                *) echo "::error::bump must be patch, minor or major, not '$BUMP'"; exit 1 ;;
+              esac
+            fi
+            TAG="v$CORE"
+            if [ "$PRERELEASE" = "true" ]; then
+              N=1
+              while git rev-parse -q --verify "refs/tags/$TAG-rc.$N" >/dev/null; do N=$((N + 1)); done
+              TAG="$TAG-rc.$N"
+            fi
+            echo "push=true" >> "$GITHUB_OUTPUT"
+          fi
+          if ! echo "$TAG" | grep -qE "$semver"; then
+            echo "::error::'$TAG' is not vMAJOR.MINOR.PATCH (optionally -rc.N)"; exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Releasing $TAG"
+
+      - name: Refuse a tag that already exists
+        if: steps.version.outputs.push == 'true'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
+            echo "::error::$TAG already exists; releases and tags are permanent here"; exit 1
+          fi
+
+      - name: Create and push the tag
+        if: steps.version.outputs.push == 'true'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          git tag "$TAG"
+          git push origin "refs/tags/$TAG"
+
+  release:
+    needs: tag
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout the tag
+        uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ needs.tag.outputs.tag }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: ${{ inputs.go-version-file }}
+
+      - name: Run GoReleaser
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          distribution: goreleaser
+          version: ${{ inputs.goreleaser-version }}
+          args: ${{ inputs.goreleaser-args }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.PAT || github.token }}
+
+      - name: Attest build provenance
+        if: inputs.attest && !github.event.repository.private
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/checksums.txt

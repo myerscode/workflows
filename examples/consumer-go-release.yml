@@ -1,0 +1,43 @@
+# Copy into a Go project as `.github/workflows/release.yml`, next to a
+# .goreleaser.yaml. The caller owns the triggers; the shared workflow does the
+# work.
+#
+# Run it from Actions → Release → Run workflow. Leave the version empty to bump
+# the latest tag by the chosen part.
+#
+# Do not also trigger on `push: tags` while passing a PAT: the tag this run
+# pushes would start a second release of the same tag.
+
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 'Part to bump when no version is given'
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+      version:
+        description: 'Exact version instead (e.g. 1.2.3); leave empty to bump'
+        type: string
+        required: false
+      prerelease:
+        description: 'Release candidate (vX.Y.Z-rc.N)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  release:
+    uses: myerscode/workflows/.github/workflows/go-release.yml@v1
+    with:
+      bump: ${{ inputs.bump }}
+      version: ${{ inputs.version }}
+      prerelease: ${{ inputs.prerelease }}
+    secrets:
+      PAT: ${{ secrets.PAT }}
