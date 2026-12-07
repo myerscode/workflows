@@ -51,6 +51,10 @@ on:
         description: '"auto", "false", or a path to a licence file.'
         type: string
         default: 'auto'
+      version:
+        description: 'Version badge: "auto" (latest changelog release), "false", or a value shown as written.'
+        type: string
+        default: 'auto'
       palette:
         type: string
         default: ''
@@ -110,6 +114,7 @@ jobs:
           logo: ${{ inputs.logo }}
           changelog: ${{ inputs.changelog }}
           license: ${{ inputs.license }}
+          version: ${{ inputs.version }}
           palette: ${{ inputs.palette }}
           sidebar: ${{ inputs.sidebar }}
           social: ${{ inputs.social }}
