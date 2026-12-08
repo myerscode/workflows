@@ -1,0 +1,198 @@
+name: Go Post Release (reusable)
+
+# Reusable follow-up to a release of a myerscode Go project: records the new
+# version in the repo's docs (README badges, install commands, "latest
+# release" lines) and adds the release notes to CHANGELOG.md, then opens a pull
+# request and arms a squash auto-merge on it. The default branch forbids direct
+# pushes, so the update always lands through that pull request.
+#
+# Each repo says where its version appears with `replacements`, one rule per
+# line:
+#
+#   <file glob> :: <Python regex> :: <replacement>
+#
+# `{tag}` (v1.2.3) and `{version}` (1.2.3) in the replacement stand for the
+# release. Globs are relative to the repo root and may use **. A rule that
+# matches nothing is reported and skipped.
+#
+# Prereleases (vX.Y.Z-rc.N) are skipped unless `include-prereleases` is set.
+#
+# The CALLER owns the trigger, normally `release: published`. That event only
+# fires when the release was published with a PAT; go-release.yml does so when
+# given one. Example consumer in examples/consumer-go-post-release.yml.
+#
+#   jobs:
+#     docs:
+#       uses: myerscode/workflows/.github/workflows/go-post-release.yml@v1
+#       with:
+#         tag: ${{ github.event.release.tag_name }}
+#         replacements: |
+#           README.md :: go install github.com/myerscode/ship@v[0-9.]+ :: go install github.com/myerscode/ship@{tag}
+#       secrets:
+#         PAT: ${{ secrets.PAT }}
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: 'Release tag to record, e.g. v1.2.3.'
+        type: string
+        required: true
+      replacements:
+        description: 'One "<glob> :: <regex> :: <replacement>" rule per line; {tag} and {version} expand in the replacement.'
+        type: string
+        default: ''
+      changelog:
+        description: 'Add the release notes to the changelog file.'
+        type: boolean
+        default: true
+      changelog-file:
+        description: 'Changelog file to update.'
+        type: string
+        default: 'CHANGELOG.md'
+      include-prereleases:
+        description: 'Also record prereleases (vX.Y.Z-rc.N).'
+        type: boolean
+        default: false
+      default-branch:
+        description: 'Branch to update and open the pull request against.'
+        type: string
+        default: 'main'
+      commit-author:
+        description: 'Author of the update commit, "Name <email>".'
+        type: string
+        default: 'github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>'
+      auto-merge:
+        description: 'Arm a squash auto-merge on the pull request.'
+        type: boolean
+        default: true
+    secrets:
+      PAT:
+        description: 'PAT so the pull request runs CI (pull requests opened with GITHUB_TOKEN do not).'
+        required: false
+    outputs:
+      pull-request:
+        description: 'URL of the pull request, empty when nothing needed updating.'
+        value: ${{ jobs.update.outputs.pull-request }}
+
+concurrency:
+  group: go-post-release-${{ github.repository }}
+  cancel-in-progress: false
+
+# contents: write to push the update branch; pull-requests: write to open the
+# pull request and arm auto-merge. The caller must grant both.
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    outputs:
+      pull-request: ${{ steps.pr.outputs.url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.default-branch }}
+          fetch-depth: 0
+          token: ${{ secrets.PAT || github.token }}
+          persist-credentials: true
+
+      - name: Read the release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          INCLUDE_PRERELEASES: ${{ inputs.include-prereleases }}
+        run: |
+          if ! echo "$TAG" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$'; then
+            echo "::error::'$TAG' is not vMAJOR.MINOR.PATCH (optionally -rc.N)"; exit 1
+          fi
+          prerelease=$(gh release view "$TAG" --json isPrerelease -q .isPrerelease)
+          if [ "$prerelease" = "true" ] && [ "$INCLUDE_PRERELEASES" != "true" ]; then
+            echo "$TAG is a prerelease; nothing to record"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+          {
+            echo "notes<<RELEASE_NOTES_EOF"
+            gh release view "$TAG" --json body -q .body
+            echo "RELEASE_NOTES_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Record the version in the docs
+        if: steps.release.outputs.skip == 'false' && inputs.replacements != ''
+        env:
+          TAG: ${{ inputs.tag }}
+          RULES: ${{ inputs.replacements }}
+        shell: python
+        run: |
+          import glob, os, re
+          tag = os.environ["TAG"]
+          version = tag[1:]
+          for line in os.environ["RULES"].splitlines():
+              if not line.strip() or line.lstrip().startswith("#"):
+                  continue
+              parts = [p.strip() for p in line.split(" :: ")]
+              if len(parts) != 3:
+                  raise SystemExit(f"::error::rule is not '<glob> :: <regex> :: <replacement>': {line}")
+              pattern, regex, replacement = parts
+              replacement = replacement.replace("{tag}", tag).replace("{version}", version)
+              files = sorted(glob.glob(pattern, recursive=True))
+              changed = 0
+              for path in files:
+                  with open(path, encoding="utf-8") as f:
+                      text = f.read()
+                  # A plain function keeps backslashes in the replacement literal.
+                  new, count = re.subn(regex, lambda _: replacement, text)
+                  if count:
+                      with open(path, "w", encoding="utf-8") as f:
+                          f.write(new)
+                      changed += count
+              if changed:
+                  print(f"{pattern}: {changed} replacement(s)")
+              else:
+                  print(f"::warning::{pattern}: no match for {regex}")
+
+      - name: Add the release notes to the changelog
+        if: steps.release.outputs.skip == 'false' && inputs.changelog
+        uses: stefanzweifel/changelog-updater-action@v1
+        with:
+          latest-version: ${{ inputs.tag }}
+          release-notes: ${{ steps.release.outputs.notes }}
+          path-to-changelog: ${{ inputs.changelog-file }}
+
+      - name: Open the pull request
+        id: pr
+        if: steps.release.outputs.skip == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.PAT || github.token }}
+          TAG: ${{ inputs.tag }}
+          BASE: ${{ inputs.default-branch }}
+          AUTHOR: ${{ inputs.commit-author }}
+          AUTO_MERGE: ${{ inputs.auto-merge }}
+        run: |
+          if git diff --quiet; then
+            echo "The docs already record $TAG"; exit 0
+          fi
+          git config --local user.name "${AUTHOR% <*}"
+          git config --local user.email "$(echo "$AUTHOR" | sed -E 's/.*<(.*)>.*/\1/')"
+          branch="chore/post-release-docs-$TAG"
+          git checkout -b "$branch"
+          git add -A
+          git commit -m "docs: record release $TAG"
+          # Bot-owned branch, so a rerun replaces it.
+          git push --force origin "refs/heads/$branch"
+          url=$(gh pr list --head "$branch" --base "$BASE" --json url -q '.[0].url')
+          if [ -z "$url" ]; then
+            url=$(gh pr create --base "$BASE" --head "$branch" \
+              --title "docs: record release $TAG" \
+              --body "Automated after the $TAG release: version references in the docs and the changelog.")
+          fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          if [ "$AUTO_MERGE" = "true" ]; then
+            # --auto waits for required checks; with none, merge straight away.
+            gh pr merge --auto --squash "$url" || gh pr merge --squash "$url"
+          fi
