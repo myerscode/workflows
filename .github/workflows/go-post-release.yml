@@ -88,11 +88,12 @@ permissions:
 jobs:
   update:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
       pull-request: ${{ steps.pr.outputs.url }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ inputs.default-branch }}
           fetch-depth: 0
@@ -158,7 +159,7 @@ jobs:
 
       - name: Add the release notes to the changelog
         if: steps.release.outputs.skip == 'false' && inputs.changelog
-        uses: stefanzweifel/changelog-updater-action@v1
+        uses: stefanzweifel/changelog-updater-action@f7c43fed0c8760b25199be6eae5c28fc22830ec6 # v1
         with:
           latest-version: ${{ inputs.tag }}
           release-notes: ${{ steps.release.outputs.notes }}
