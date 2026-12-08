@@ -44,12 +44,12 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           token: ${{ secrets.PAT || github.token }}
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: ${{ inputs.node-version }}
           cache: npm
@@ -61,7 +61,7 @@ jobs:
         run: npm run ${{ inputs.build-command }}
 
       - name: Commit compiled files
-        uses: stefanzweifel/git-auto-commit-action@v7
+        uses: stefanzweifel/git-auto-commit-action@4dc6a2eaa28d93d9006234eba20f1ae71db6dced # v7
         with:
           commit_message: ${{ inputs.commit-message }}
           file_pattern: ${{ inputs.build-path }}

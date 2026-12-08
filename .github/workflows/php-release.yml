@@ -65,7 +65,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ inputs.default-branch }}
           fetch-depth: 0
@@ -135,7 +135,7 @@ jobs:
       - name: Generate changelog
         if: steps.previous.outputs.found == 'true'
         id: changelog
-        uses: requarks/changelog-action@v1
+        uses: requarks/changelog-action@7ce6be4c4d2233ae2a943694ca34f23aeafa1054 # v1
         with:
           token: ${{ github.token }}
           fromTag: ${{ steps.version.outputs.tag }}
@@ -145,7 +145,7 @@ jobs:
           writeToFile: false
 
       - name: Create GitHub release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
         with:
           tag_name: ${{ steps.version.outputs.tag }}
           name: ${{ steps.version.outputs.tag }}
@@ -165,7 +165,7 @@ jobs:
 
       - name: Write changelog to file
         if: steps.previous.outputs.found == 'true'
-        uses: requarks/changelog-action@v1
+        uses: requarks/changelog-action@7ce6be4c4d2233ae2a943694ca34f23aeafa1054 # v1
         with:
           token: ${{ github.token }}
           fromTag: ${{ steps.version.outputs.tag }}
@@ -180,7 +180,7 @@ jobs:
       - name: Open CHANGELOG pull request
         if: steps.previous.outputs.found == 'true'
         id: changelog_pr
-        uses: peter-evans/create-pull-request@v8
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8
         with:
           token: ${{ secrets.PAT || github.token }}
           branch: changelog/${{ steps.version.outputs.tag }}
