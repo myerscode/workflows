@@ -61,6 +61,10 @@ on:
         description: 'Arguments passed to GoReleaser.'
         type: string
         default: 'release --clean'
+      test-command:
+        description: 'Run before the tag is created, so a broken build never gets a version. Empty skips it.'
+        type: string
+        default: 'go test ./...'
       attest:
         description: 'Attest build provenance of dist/checksums.txt. Always skipped on private repos, where GitHub does not offer attestations.'
         type: boolean
@@ -78,17 +82,50 @@ concurrency:
   group: go-release-${{ github.repository }}
   cancel-in-progress: false
 
-# contents: write to push the tag and create the release; id-token and
-# attestations: write for the provenance attestation. The caller must grant all
-# three.
-permissions:
-  contents: write
-  id-token: write
-  attestations: write
+# Permissions are set per job (least privilege). The caller must still grant
+# the union: contents: write, id-token: write and attestations: write.
+permissions: {}
 
 jobs:
-  tag:
+  # Fail before tagging: tags are permanent here, so a tag made for a release
+  # that then fails to build would stay behind.
+  verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_type == 'tag' && github.ref || inputs.default-branch }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: ${{ inputs.go-version-file }}
+
+      - name: Check the GoReleaser config
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          distribution: goreleaser
+          version: ${{ inputs.goreleaser-version }}
+          args: check
+
+      - name: Run the tests
+        if: inputs.test-command != ''
+        env:
+          TEST_COMMAND: ${{ inputs.test-command }}
+        run: eval "$TEST_COMMAND"
+
+  tag:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
     outputs:
       tag: ${{ steps.version.outputs.tag }}
     steps:
@@ -99,6 +136,14 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.PAT || github.token }}
           persist-credentials: true
+
+      - name: Warn when no PAT is given
+        env:
+          HAS_PAT: ${{ secrets.PAT != '' }}
+        run: |
+          if [ "$HAS_PAT" != "true" ]; then
+            echo "::warning::No PAT given: the release is made with GITHUB_TOKEN, so release: published will not trigger go-post-release or other workflows."
+          fi
 
       - name: Work out the version
         id: version
@@ -144,17 +189,24 @@ jobs:
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "Releasing $TAG"
 
-      - name: Refuse a tag that already exists
+      - name: Refuse a tag that already has a release
+        id: existing
         if: steps.version.outputs.push == 'true'
         env:
+          GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
         run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::$TAG is already released; releases and tags are permanent here"; exit 1
+          fi
+          # A tag with no release is the leftover of a failed run: reuse it.
           if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
-            echo "::error::$TAG already exists; releases and tags are permanent here"; exit 1
+            echo "::warning::$TAG exists without a release, releasing the existing tag"
+            echo "exists=true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Create and push the tag
-        if: steps.version.outputs.push == 'true'
+        if: steps.version.outputs.push == 'true' && steps.existing.outputs.exists != 'true'
         env:
           TAG: ${{ steps.version.outputs.tag }}
         run: |
@@ -164,6 +216,11 @@ jobs:
   release:
     needs: tag
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     steps:
       - name: Checkout the tag
         uses: actions/checkout@v7
