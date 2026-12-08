@@ -1,0 +1,35 @@
+# Copy into a Go project as `.github/workflows/post-release.yml`. After each
+# published release it records the version in the docs and the release notes
+# in CHANGELOG.md, through a pull request that merges itself.
+#
+# The release must be published with a PAT for `release: published` to fire;
+# go-release.yml does that when it is given one.
+
+name: Post Release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to record (e.g. v1.2.3)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  docs:
+    uses: myerscode/workflows/.github/workflows/go-post-release.yml@v1
+    with:
+      tag: ${{ inputs.tag || github.event.release.tag_name }}
+      # One rule per line: <glob> :: <Python regex> :: <replacement>.
+      # {tag} is v1.2.3 and {version} is 1.2.3.
+      replacements: |
+        README.md :: go install github.com/myerscode/REPO@v[0-9.]+ :: go install github.com/myerscode/REPO@{tag}
+        docs/**/*.md :: go get github.com/myerscode/REPO@v[0-9.]+ :: go get github.com/myerscode/REPO@{tag}
+    secrets:
+      PAT: ${{ secrets.PAT }}

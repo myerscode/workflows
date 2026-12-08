@@ -15,6 +15,7 @@ Write CI once here, call it everywhere. Each workflow is a [reusable workflow](h
 | Code Coverage | `.github/workflows/php-coverage.yml` | PHPUnit coverage + Codecov upload |
 | PHP Release | `.github/workflows/php-release.yml` | Tag, changelog, GitHub release + CHANGELOG commit (CalVer or SemVer) |
 | Go Release | `.github/workflows/go-release.yml` | Tag the next SemVer version and release it with GoReleaser (+ provenance on public repos) |
+| Go Post Release | `.github/workflows/go-post-release.yml` | After a release: record the version in the docs and the notes in CHANGELOG.md via an auto-merged PR |
 | PHP Changelog | `.github/workflows/php-changelog.yml` | Regenerate + commit CHANGELOG.md for a version on demand |
 | Composer Normalize | `.github/workflows/composer-normalize.yml` | `composer normalize` all composer.json (check or fix+commit) |
 | Compile Assets | `.github/workflows/compile-assets.yml` | npm build + commit compiled assets (for the sites) |
@@ -171,6 +172,22 @@ Copy [`examples/consumer-go-release.yml`](examples/consumer-go-release.yml) to `
 | `PAT` (secret) | optional | Lets the tag and release trigger other workflows, e.g. a `release: published` follow-up |
 
 It refuses a tag that already exists, since tags and releases are protected and immutable. GoReleaser uploads every asset to a draft before publishing, so it works with immutable releases.
+
+### `go-post-release.yml`
+
+Copy [`examples/consumer-go-post-release.yml`](examples/consumer-go-post-release.yml) to `.github/workflows/post-release.yml`. On `release: published` it updates the files the repo names, adds the release notes to the changelog, opens `chore/post-release-docs-<tag>` and arms a squash auto-merge on it. It replaces a per-repo post-release workflow and its separate auto-merge workflow.
+
+| Input / Secret | Default | Notes |
+|----------------|---------|-------|
+| `tag` | required | The release, e.g. `v1.2.3` |
+| `replacements` | `''` | One `<glob> :: <Python regex> :: <replacement>` rule per line; `{tag}` and `{version}` expand. A rule that matches nothing is a warning |
+| `changelog` | `true` | Add the release notes with `stefanzweifel/changelog-updater-action` |
+| `changelog-file` | `CHANGELOG.md` | |
+| `include-prereleases` | `false` | Prereleases are skipped by default |
+| `default-branch` | `main` | |
+| `commit-author` | `github-actions[bot] <…>` | `Name <email>` for the update commit |
+| `auto-merge` | `true` | Squash auto-merge; merges at once when there are no required checks |
+| `PAT` (secret) | optional | So the pull request runs CI; a release published with `GITHUB_TOKEN` does not trigger this at all |
 
 ## Versioning
 
