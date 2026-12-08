@@ -30,9 +30,14 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: composer-normalize-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   normalize:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v7
