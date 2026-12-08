@@ -1,15 +1,38 @@
-# Loads the reusable workflows on every PR so a syntax or schema error shows up
-# here as a startup failure instead of breaking every consumer after `v1` moves.
-# The called jobs are skipped (their `if` only matches Dependabot PRs).
+# Checks every workflow in this repo on each PR, so a syntax or schema error
+# shows up here instead of breaking every consumer after `v1` moves.
+#
+# - lint: actionlint over all workflows, including the reusable ones.
+# - dependabot-auto-merge: loads the reusable workflow as a caller would, as a
+#   startup check. Its jobs are skipped (their `if` only matches Dependabot PRs).
 name: Validate
 
 on:
   pull_request:
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Run actionlint
+        env:
+          # actionlint does not know `concurrency.queue` yet (used by dependabot-auto-merge).
+          # shortcut: ignore by message, drop it once actionlint supports the key.
+          IGNORE: 'unexpected key "queue" for "concurrency" section'
+        run: |
+          bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12
+          ./actionlint -color -ignore "$IGNORE"
+
   dependabot-auto-merge:
+    permissions:
+      contents: write
+      pull-requests: write
     uses: ./.github/workflows/dependabot-auto-merge.yml
