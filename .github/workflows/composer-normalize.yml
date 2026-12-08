@@ -58,6 +58,8 @@ jobs:
         run: |
           # In check mode (fix=false) run --dry-run so a non-normalized file
           # fails the job instead of being silently rewritten.
+          # $DRY is deliberately unquoted: blank or one flag, never an empty argument.
+          # shellcheck disable=SC2086
           find . -path "*/vendor" -prune -o -name "composer.json" -print \
             -exec composer normalize $DRY {} \;
 
