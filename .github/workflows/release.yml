@@ -1,0 +1,102 @@
+# Releases this repo: when an exact SemVer tag (vX.Y.Z) is pushed, lint every
+# workflow, publish the GitHub release with generated notes, and move the
+# floating major tag (v1) to it, so consumers pinned to @v1 pick the change up.
+#
+# To release: push a signed tag from main, e.g.
+#   git tag -s v1.0.6 -m v1.0.6 && git push origin v1.0.6
+#
+# Re-run a failed release from Actions > Release > Run workflow with the tag.
+# The release step is skipped when the release already exists, and the major
+# tag is never moved backwards.
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to release, e.g. v1.0.6.'
+        type: string
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
+          persist-credentials: false
+
+      - name: Run actionlint
+        env:
+          # actionlint does not know `concurrency.queue` yet, same as validate.yml.
+          IGNORE: 'unexpected key "queue" for "concurrency" section'
+        run: |
+          bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12
+          ./actionlint -color -ignore "$IGNORE"
+
+  release:
+    needs: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
+          fetch-depth: 0
+
+      - name: Check the tag
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          if ! echo "$TAG" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::'$TAG' is not vMAJOR.MINOR.PATCH"; exit 1
+          fi
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor HEAD FETCH_HEAD; then
+            echo "::error::$TAG is not on main; release from a commit that has merged"; exit 1
+          fi
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "$TAG already has a release"
+          else
+            gh release create "$TAG" --verify-tag --generate-notes --title "$TAG"
+          fi
+
+      - name: Move the major tag
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          major="${TAG%%.*}"
+          sha=$(git rev-parse "refs/tags/$TAG^{commit}")
+          current=$(git rev-parse -q --verify "refs/tags/$major^{commit}" || true)
+          if [ "$current" = "$sha" ]; then
+            echo "$major already points at $TAG"
+          elif [ -n "$current" ] && git merge-base --is-ancestor "$sha" "$current"; then
+            echo "::notice::$major is already ahead of $TAG, not moving it backwards"
+          else
+            git tag -f "$major" "$sha"
+            git push --force origin "refs/tags/$major"
+            echo "$major now points at $TAG ($sha)" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
