@@ -191,14 +191,14 @@ Copy [`examples/consumer-go-post-release.yml`](examples/consumer-go-post-release
 
 ## Versioning
 
-Consumers pin to a tag. Cut a release tag and move a floating major alias so repos can track `@v1`:
+Consumers pin to a tag. To release, push a signed exact tag from `main`:
 
 ```bash
-git tag -a v1.0.0 -m "v1.0.0"
-git tag -f v1            # floating major alias
-git push origin v1.0.0
-git push -f origin v1
+git tag -s v1.0.6 -m "v1.0.6"
+git push origin v1.0.6
 ```
+
+[`release.yml`](.github/workflows/release.yml) then lints every workflow, publishes the GitHub release with generated notes, and moves the floating major tag (`v1`) to the new tag. It refuses a tag that isn't on `main`, never moves the major tag backwards, and can be re-run from **Actions > Release > Run workflow** with the tag.
 
 Pin to `@v1` for automatic minor/patch updates, or to an exact `@v1.0.0` for a frozen contract. Avoid `@main` in consumers — an unversioned change here would hit every repo at once.
 
