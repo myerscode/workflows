@@ -33,13 +33,18 @@ on:
 permissions:
   issues: write
 
+concurrency:
+  group: issue-triage-${{ github.workflow }}-${{ github.event.issue.number || github.run_id }}
+  cancel-in-progress: false
+
 jobs:
   comment:
     if: github.event.label.name == inputs.label
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Add comment
-        uses: peter-evans/create-or-update-comment@v4
+        uses: peter-evans/create-or-update-comment@71345be0265236311c031f5c7866368bd1eff043 # v4
         with:
           issue-number: ${{ github.event.issue.number }}
           body: ${{ inputs.message }}
