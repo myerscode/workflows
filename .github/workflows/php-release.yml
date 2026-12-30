@@ -135,7 +135,7 @@ jobs:
       - name: Generate changelog
         if: steps.previous.outputs.found == 'true'
         id: changelog
-        uses: requarks/changelog-action@7ce6be4c4d2233ae2a943694ca34f23aeafa1054 # v1
+        uses: requarks/changelog-action@bb0f257cc9bf3b652c06448c67233d79121e9cf9 # v1
         with:
           token: ${{ github.token }}
           fromTag: ${{ steps.version.outputs.tag }}
@@ -165,7 +165,7 @@ jobs:
 
       - name: Write changelog to file
         if: steps.previous.outputs.found == 'true'
-        uses: requarks/changelog-action@7ce6be4c4d2233ae2a943694ca34f23aeafa1054 # v1
+        uses: requarks/changelog-action@bb0f257cc9bf3b652c06448c67233d79121e9cf9 # v1
         with:
           token: ${{ github.token }}
           fromTag: ${{ steps.version.outputs.tag }}
